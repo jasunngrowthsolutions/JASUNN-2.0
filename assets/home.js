@@ -6,14 +6,19 @@
   var root = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#currentYear').textContent = new Date().getFullYear();
 
-  /* ---------- opening: the braces part as the page really loads. Tap or press a key to skip, once per visit ---------- */
-  var opening = $('#opening'), parts = 0, opened = !root.classList.contains('opening');
+  /* ---------- opening: a real count between the braces, then the name, then it lifts. Tap or key skips. Once per visit ---------- */
+  var opening = $('#opening'), num = $('#openNum'), parts = 0, shown = 0, t0 = performance.now(), opened = !root.classList.contains('opening');
   function openUp() {
     if (opened) return; opened = true; try { sessionStorage.setItem('jasunn_seen', '1'); } catch (e) {}
-    opening.style.setProperty('--p', 1); root.classList.add('opened'); setTimeout(function () { root.classList.remove('opening', 'opened'); }, 600);
+    root.classList.add('lift'); setTimeout(function () { root.classList.remove('opening', 'lift'); }, 750);
   }
-  function loaded() { parts++; opening.style.setProperty('--p', Math.min(1, parts / 3)); if (parts >= 3) setTimeout(openUp, 260); }
-  if (!opened) { opening.addEventListener('pointerdown', openUp); addEventListener('keydown', openUp, { once: true }); addEventListener('wheel', openUp, { once: true, passive: true }); setTimeout(openUp, 2200); }
+  function loaded() { parts++; }
+  function count(now) {
+    if (opened) return; var late = now - t0 > 2600, goal = late || parts >= 3 ? 100 : parts * 30 + Math.min(9, (now - t0) / 200);
+    shown = Math.min(goal, shown + Math.max(.8, (goal - shown) * .09)); num.textContent = Math.round(shown); opening.style.setProperty('--p', shown / 100);
+    if (shown >= 99.5) { opening.classList.add('named'); setTimeout(openUp, 750); } else requestAnimationFrame(count);
+  }
+  if (!opened) { opening.addEventListener('pointerdown', openUp); addEventListener('keydown', openUp, { once: true }); addEventListener('wheel', openUp, { once: true, passive: true }); requestAnimationFrame(count); }
   loaded(); if (document.fonts) document.fonts.ready.then(loaded); else loaded();
 
   /* ---------- menu ---------- */
@@ -33,6 +38,19 @@
   /* ---------- package lists: open where there is room to compare ---------- */
   if (matchMedia('(min-width: 900px)').matches) $$('.inc').forEach(function (d) { d.open = true; });
   $$('[data-select]').forEach(function (b) { b.addEventListener('click', function () { $$('.lead-form input[name="lookingFor"]').forEach(function (r) { r.checked = r.value === b.dataset.select; }); }); });
+
+  /* ---------- pick your business: one example website, four trades ---------- */
+  var DEMO = {
+    factory: ['Vertex Forge', 'Parts that hold under load', 'Forged and machined to your drawing, with a quote form that asks for the right details.', 'Send a drawing', ['Flanges', 'Shafts', 'Brackets'], 'Hi, please quote 500 flanges as per the attached drawing.'],
+    builder: ['Aravali Homes', 'Come home to more sky', 'Floor plans, location and progress on one page, with site visits booked in a tap.', 'Book a site visit', ['3 BHK', '4 BHK', 'Penthouse'], 'Hi, can I visit the 3 BHK sample flat this Sunday?'],
+    clinic: ['Calm Dental', 'A gentler dentist, close by', 'Treatments explained in plain words, with timings and directions always in reach.', 'Book an appointment', ['Check-up', 'Aligners', 'Implants'], 'Hi, is there a slot for a check-up tomorrow evening?'],
+    studio: ['Mitti Interiors', 'Rooms with a point of view', 'Real rooms shown large, so clients arrive already knowing they like your work.', 'Discuss your space', ['Living', 'Kitchen', 'Office'], 'Hi, we have a 1,800 sq ft flat and like your kitchen work.']
+  };
+  var demo = $('#demoSite'), picks = $$('input[name="trade"]');
+  picks.forEach(function (r) { r.addEventListener('change', function () {
+    var d = DEMO[r.value]; demo.classList.add('swap');
+    setTimeout(function () { demo.dataset.trade = r.value; $('.d-brand', demo).textContent = d[0]; $('.d-h', demo).textContent = d[1]; $('.d-p', demo).textContent = d[2]; $('.d-cta', demo).textContent = d[3]; $$('.d-cards span', demo).forEach(function (c, i) { c.textContent = d[4][i]; }); $('.d-msg', demo).textContent = d[5]; demo.classList.remove('swap'); }, calm ? 0 : 280);
+  }); });
 
   /* ---------- ad attribution: runs on every page, because visitors often land on a page without a form ---------- */
   // first landing wins per key; session-only storage (cleared when the tab closes); never sends empty values
@@ -178,15 +196,22 @@
   function start3d() {
     if (!capable()) return loaded();
     import('./machine.js').then(function (m) {
-      var hero = $('#hero'), view = $('#view'), play = $('.play'), slider = $('#brace'), score = $('#score');
+      var hero = $('#hero'), view = $('#view'), play = $('.play'), slider = $('#brace'), go = $('#catch'), hud = $('#hud'), end = $('#result'), was = 'idle';
       root.classList.add('live');
-      var api = window.__machine = m.start({ view: view, story: $$('.beat', machine), labels: $$('.tray', view), words: $$('.words', machine), play: play, calm: calm, onScore: function (c, s) { score.textContent = c + ' caught, ' + s + ' slipped away'; } });
-      play.hidden = false; score.textContent = calm ? '' : '0 caught, 0 slipped away'; loaded();
-      view.addEventListener('lost', function () { root.classList.remove('live'); play.hidden = true; });
+      var api = window.__machine = m.start({ view: view, story: $$('.beat', machine), labels: $$('.tray', view), words: $$('.words', machine), play: play, calm: calm, onScore: function (g) {
+        var on = g.mode === 'play', over = g.mode === 'won' || g.mode === 'lost'; root.classList.toggle('playing', on || over); root.classList.toggle('over', over);
+        $('#miss').textContent = g.slipped ? g.slipped + (g.slipped === 1 ? ' enquiry' : ' enquiries') + ' slipped away while you read this' : 'Enquiries are slipping away';
+        $('#got').textContent = g.caught + ' of ' + g.goal; $('#left').textContent = g.slipped + ' of ' + g.lives;
+        if (over && was !== g.mode) { $('b', end).textContent = g.mode === 'won' ? 'You caught all ' + g.goal + '.' : g.lives + ' slipped away.'; $('span', end).textContent = g.mode === 'won' ? 'Now picture a website doing that while you sleep.' : 'It is hard to catch every one by hand. That is the job we take over.'; end.focus({ preventScroll: true }); }
+        was = g.mode;
+      } });
+      play.hidden = calm; loaded();
+      function begin() { scrollTo({ top: 0, behavior: 'auto' }); api.play(); slider.value = 0; slider.focus({ preventScroll: true }); }
+      go.addEventListener('click', begin); $('#again').addEventListener('click', begin); $('#stop').addEventListener('click', function () { api.stop(); go.focus({ preventScroll: true }); });
+      view.addEventListener('lost', function () { root.classList.remove('live', 'playing', 'over'); play.hidden = true; });
       slider.addEventListener('input', function () { api.aim = slider.value / 100; });
-      var sync = function () { slider.value = Math.round(api.aim * 100); }, down = false;
-      hero.addEventListener('pointermove', function (e) { if (e.target === slider) return; if (e.pointerType === 'mouse' || down) { api.point(e.clientX); sync(); } });
-      hero.addEventListener('pointerdown', function (e) { if (e.target.closest('a,input')) return; down = true; api.point(e.clientX); sync(); });
+      var down = false, follow = function (e) { if (api.mode !== 'play' || e.target === slider) return; if (e.pointerType === 'mouse' || down) { api.point(e.clientX); slider.value = Math.round(api.aim * 100); } };
+      hero.addEventListener('pointermove', follow); hero.addEventListener('pointerdown', function (e) { if (e.target.closest('a,button')) return; down = true; follow(e); });
       ['pointerup', 'pointercancel'].forEach(function (n) { addEventListener(n, function () { down = false; }); });
       if (!calm && matchMedia('(pointer: fine)').matches) addEventListener('pointermove', function (e) { api.look(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
     }).catch(function (e) { root.classList.remove('live'); loaded(); console.warn('3D view unavailable', e); });
@@ -248,5 +273,6 @@
   var saved = get(KEY);
   if (saved === 'accepted') { accept(); return; }
   if (saved === 'declined') { disableClarity(); return; }
-  setTimeout(show, 1600);
+  /* ask once the visitor moves past the opening, so it never covers the game. Nothing loads before a choice */
+  addEventListener('scroll', function ask() { if (scrollY > innerHeight * .7) { removeEventListener('scroll', ask); show(); } }, { passive: true });
 })();
