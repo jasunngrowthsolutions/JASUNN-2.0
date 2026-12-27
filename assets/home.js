@@ -1,4 +1,4 @@
-// JASUNN homepage. Everything here works without 3D; the enquiry machine loads afterwards when the device can run it.
+// JASUNN homepage. Everything here works without 3D; the opening film loads afterwards when the device can run it.
 (function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -14,7 +14,7 @@
   }
   function loaded() { parts++; }
   function count(now) {
-    if (opened) return; var late = now - t0 > 2600, goal = late || parts >= 3 ? 100 : parts * 30 + Math.min(9, (now - t0) / 200);
+    if (opened) return; var late = now - t0 > 4200, goal = late || parts >= 3 ? 100 : parts * 30 + Math.min(9, (now - t0) / 200);
     shown = Math.min(goal, shown + Math.max(.8, (goal - shown) * .09)); num.textContent = Math.round(shown); opening.style.setProperty('--p', shown / 100);
     if (shown >= 99.5) { opening.classList.add('named'); setTimeout(openUp, 750); } else requestAnimationFrame(count);
   }
@@ -42,18 +42,17 @@
   if (matchMedia('(min-width: 900px)').matches) $$('.inc').forEach(function (d) { d.open = true; });
   $$('[data-select]').forEach(function (b) { b.addEventListener('click', function () { $$('.lead-form input[name="lookingFor"]').forEach(function (r) { r.checked = r.value === b.dataset.select; }); }); });
 
-  /* ---------- the visitor's own website: name and trade, kept in this browser tab only ---------- */
-  var mk = $('#mkName'), picks = $$('input[name="trade"]'), mine = { name: '', trade: 'factory' }, touched = false, scene3d = null, WORD = { factory: 'a factory', builder: 'a builder', clinic: 'a clinic', studio: 'an interior studio', shop: 'a shop' };
-  try { var kept = JSON.parse(sessionStorage.getItem('jasunn_mine') || 'null'); if (kept && WORD[kept.trade]) { mine = { name: String(kept.name).slice(0, 28), trade: kept.trade }; touched = true; } } catch (e) {}
-  function label() { return mine.name.trim() || 'Your Business'; }
+  /* ---------- the visitor's own name in chrome, kept in this browser tab only ---------- */
+  var mk = $('#mkName'), mine = '', touched = false, film = null;
+  try { mine = String(sessionStorage.getItem('jasunn_name') || '').slice(0, 28); touched = !!mine; } catch (e) {}
+  function label() { return mine.trim() || 'JASUNN'; }
   function showMine() {
-    var n = mine.name.trim(); $('#yoursName').textContent = n || 'yours';
-    $('#yoursGo').href = 'https://wa.me/918556991550?text=' + encodeURIComponent('Hi Harshdeep, I saw ' + (n ? n + ' (' + WORD[mine.trade] + ')' : WORD[mine.trade]) + ' as a 3D website on your homepage and would like to make it real.');
+    var n = mine.trim(); $('#yoursName').textContent = n || 'Your business';
+    $('#yoursGo').href = 'https://wa.me/918556991550?text=' + encodeURIComponent('Hi Harshdeep, I saw ' + (n || 'my business name') + ' in 3D on your homepage and would like a website like that.');
     var f = $('#home-business'); if (f && (!f.value || f.value === f.dataset.mine)) { f.value = n; f.dataset.mine = n; }
-    if (touched) try { sessionStorage.setItem('jasunn_mine', JSON.stringify(mine)); } catch (e) {}
+    if (touched) try { sessionStorage.setItem('jasunn_name', mine); } catch (e) {}
   }
-  mk.value = mine.name; picks.forEach(function (r) { r.checked = r.value === mine.trade; r.addEventListener('change', function () { touched = true; mine.trade = r.value; if (scene3d) scene3d.dress(r.value); showMine(); }); });
-  mk.addEventListener('focus', function () { touched = true; }); mk.addEventListener('input', function () { touched = true; mine.name = mk.value; if (scene3d) scene3d.name(label()); showMine(); }); mk.addEventListener('keydown', function (e) { if (e.key === 'Enter') mk.blur(); });
+  mk.value = mine; mk.addEventListener('focus', function () { touched = true; if (film) film.name(label()); }); mk.addEventListener('input', function () { touched = true; mine = mk.value; if (film) film.name(label()); showMine(); }); mk.addEventListener('keydown', function (e) { if (e.key === 'Enter') mk.blur(); });
   showMine();
 
   /* ---------- ad attribution: runs on every page, because visitors often land on a page without a form ---------- */
@@ -119,7 +118,7 @@
       form.dataset.step = n; clear();
       var first = $('.lf-step[data-step="' + n + '"] input:not([type=hidden]), .lf-step[data-step="' + n + '"] button', form);
       if (n === 2 && recap) recap.textContent = [label('lookingFor'), label('budget'), label('timeline')].join(': ');
-      if (first && n === 2) setTimeout(function () { first.focus(); }, 30);
+      if (first && n === 2) setTimeout(function () { if (!first.closest('.lf-step').contains(document.activeElement)) first.focus(); }, 30)  /* never pull someone out of a field they are already in */;
     }
     if (steps.length) go(1);
     $$('.lf-chip input', form).forEach(function (r) { r.addEventListener('change', function () { r.closest('.lf-q').removeAttribute('aria-invalid'); clear(); }); });
@@ -199,42 +198,31 @@
   }
   function start3d() {
     if (!capable()) return loaded();
-    import('./machine.js').then(function (m) {
-      var hero = $('#hero'), pit = $('#catchers'), view = $('#view'), play = $('.play'), slider = $('#brace'), go = $('#catch'), hud = $('#hud'), end = $('#result'), was = 'idle';
+    import('./film.js').then(function (m) {
+      var hero = $('#hero'), view = $('#view'), beats = $$('.beat', machine);
       /* 3D makes the story longer: keep whatever the visitor is looking at where it is */
       var seen = scrollY > 40 ? $$('main > *').filter(function (e) { return !e.hidden && e.getBoundingClientRect().bottom > 90; })[0] : null, wasTop = seen && seen.getBoundingClientRect().top;
       function keep() { var aim = arriving && location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (aim) return aim.scrollIntoView({ behavior: 'instant' }); if (!seen || seen === machine) return; root.style.overflowAnchor = 'none'; var d = seen.getBoundingClientRect().top - wasTop; if (Math.abs(d) > 1) scrollBy({ top: d, behavior: 'instant' }); }
-      root.classList.add('live'); keep();
-      var api = window.__machine = m.start({ view: view, story: $$('.beat', machine), labels: $$('.tray', view), layers: $$('.lay', view), name: label(), trade: mine.trade, words: $$('.words', machine), play: play, calm: calm, onScore: function (g) {
-        var on = g.mode === 'play', over = g.mode === 'won' || g.mode === 'lost'; root.classList.toggle('playing', on || over); root.classList.toggle('over', over);
-        $('#miss').textContent = g.slipped ? g.slipped + (g.slipped === 1 ? ' enquiry' : ' enquiries') + ' slipped away while you read this' : 'Enquiries are slipping away';
-        $('#got').textContent = g.caught + ' of ' + g.goal; $('#left').textContent = g.slipped + ' of ' + g.lives;
-        if (over && was !== g.mode) { $('b', end).textContent = g.mode === 'won' ? 'You caught all ' + g.goal + '.' : g.lives + ' slipped away.'; $('span', end).textContent = g.mode === 'won' ? 'Now picture a website doing that while you sleep.' : 'It is hard to catch every one by hand. That is the job we take over.'; end.focus({ preventScroll: true }); }
-        was = g.mode;
-      } });
-      play.hidden = calm; loaded(); scene3d = api; $('#make').hidden = false; $('#yours').hidden = false; $('#press').hidden = false; keep(); requestAnimationFrame(function () { root.style.overflowAnchor = ''; }); [120, 500].forEach(function (t) { setTimeout(function () { if (arriving && location.hash.length > 1) keep(); root.style.overflowAnchor = ''; }, t); }); dispatchEvent(new Event('resize'));
-      /* until someone touches it, show each trade once */
-      var tour = ['builder', 'clinic', 'studio', 'shop', 'factory'], lap = 0, tick = calm ? 0 : setInterval(function () {
-        if (touched || lap >= tour.length) return clearInterval(tick); if (document.hidden || scrollY > innerHeight * .4) return;
-        mine.trade = tour[lap++]; picks.forEach(function (r) { r.checked = r.value === mine.trade; }); api.dress(mine.trade); showMine();
-      }, 5200);
-      /* drag the website to turn it */
-      [hero, $('#stage')].forEach(function (el) {
-        var id = null, x = 0; el.addEventListener('pointerdown', function (e) { if (e.target.closest('a,button,input,label')) return; id = e.pointerId; x = e.clientX; touched = true; api.grab(true); });
-        addEventListener('pointermove', function (e) { if (e.pointerId !== id) return; api.turn((e.clientX - x) / 220); x = e.clientX; }); ['pointerup', 'pointercancel'].forEach(function (n) { addEventListener(n, function (e) { if (e.pointerId === id) { id = null; api.grab(false); } }); });
+      root.classList.add('live', 'warming'); $('#make').hidden = false; $('#yours').hidden = false; $('#press').hidden = false; $$('.pick').forEach(function (f) { f.hidden = false; }); keep();
+      return m.start({ view: view, story: beats, words: $$('.words', machine), name: label(), calm: calm, wait: opened ? null : function () { return !opened; } }).then(function (api) {
+        film = window.__film = api; root.classList.remove('warming'); loaded(); keep(); requestAnimationFrame(function () { root.style.overflowAnchor = ''; }); [120, 500].forEach(function (t) { setTimeout(function () { if (arriving && location.hash.length > 1) keep(); root.style.overflowAnchor = ''; }, t); }); dispatchEvent(new Event('resize'));
+        if (touched) api.name(label());
+        /* until someone types, show once that the name can change */
+        var says = ['YOUR NAME', 'JASUNN'], lap = 0, tick = calm ? 0 : setInterval(function () { if (touched || lap >= 4) { clearInterval(tick); return; } if (!document.hidden && scrollY < innerHeight * .3) api.name(says[lap++ % 2]); }, 4200);
+        $$('.pick').forEach(function (f) { f.addEventListener('change', function (e) { api.variant(+f.dataset.item, +e.target.value); }); });
+        /* a finger or mouse dents the cloth; dragging sideways turns the piece */
+        beats.concat($('#stage')).forEach(function (el) {
+          var id = null, x = 0; el.addEventListener('pointerdown', function (e) { api.touch(e.clientX, e.clientY, 1.2); if (e.target.closest('a,button,input,label')) return; id = e.pointerId; x = e.clientX; api.grab(true); });
+          el.addEventListener('pointermove', function (e) { api.touch(e.clientX, e.clientY, e.pointerType === 'mouse' ? .8 : 1.2); }, { passive: true });
+          addEventListener('pointermove', function (e) { if (e.pointerId !== id) return; api.turn((e.clientX - x) / 170); x = e.clientX; }); ['pointerup', 'pointercancel'].forEach(function (n) { addEventListener(n, function (e) { if (e.pointerId === id) { id = null; api.grab(false); } }); });
+        });
+        /* one canvas, two places: it moves to the closing section when that comes near */
+        new IntersectionObserver(function (e) { api.mount(e[e.length - 1].isIntersecting ? $('#stage') : view, e[e.length - 1].isIntersecting); }, { rootMargin: '10% 0px' }).observe($('#yours'));
+        var press = $('#press'); new IntersectionObserver(function (e, o) { if (!e[e.length - 1].isIntersecting) return; o.disconnect(); try { window.__seal = m.startSeal({ view: $('#seal'), calm: calm }); $('#seal').addEventListener('lost', function () { press.hidden = true; }); } catch (x) { press.hidden = true; } }, { rootMargin: '60% 0px' }).observe(press);
+        view.addEventListener('lost', function () { root.classList.remove('live'); film = null; $('#make').hidden = $('#yours').hidden = true; $$('.pick').forEach(function (f) { f.hidden = true; }); });
+        if (!calm && matchMedia('(pointer: fine)').matches) addEventListener('pointermove', function (e) { api.look(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
       });
-      /* one canvas, two places: it moves to the closing section when that comes near */
-      new IntersectionObserver(function (e) { var on = e[e.length - 1].isIntersecting; if (on) api.mount($('#stage'), true); else api.mount(view, false); }, { rootMargin: '30% 0px' }).observe($('#yours'));
-      var press = $('#press'); new IntersectionObserver(function (e, o) { if (!e[e.length - 1].isIntersecting) return; o.disconnect(); try { window.__seal = m.startSeal({ view: $('#seal'), calm: calm }); $('#seal').addEventListener('lost', function () { press.hidden = true; }); } catch (x) { press.hidden = true; } }, { rootMargin: '60% 0px' }).observe(press);
-      function begin() { scrollTo({ top: pit.getBoundingClientRect().top + scrollY + 2, behavior: 'instant' }); api.play(); slider.value = 0; slider.focus({ preventScroll: true }); }
-      go.addEventListener('click', begin); $('#again').addEventListener('click', begin); $('#stop').addEventListener('click', function () { api.stop(); go.focus({ preventScroll: true }); });
-      view.addEventListener('lost', function () { root.classList.remove('live', 'playing', 'over'); play.hidden = true; $('#make').hidden = $('#yours').hidden = true; });
-      slider.addEventListener('input', function () { api.aim = slider.value / 100; });
-      var down = false, follow = function (e) { if (api.mode !== 'play' || e.target === slider) return; if (e.pointerType === 'mouse' || down) { api.point(e.clientX); slider.value = Math.round(api.aim * 100); } };
-      pit.addEventListener('pointermove', follow); pit.addEventListener('pointerdown', function (e) { if (e.target.closest('a,button')) return; down = true; follow(e); });
-      ['pointerup', 'pointercancel'].forEach(function (n) { addEventListener(n, function () { down = false; }); });
-      if (!calm && matchMedia('(pointer: fine)').matches) addEventListener('pointermove', function (e) { api.look(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
-    }).catch(function (e) { root.classList.remove('live'); loaded(); console.warn('3D view unavailable', e); });
+    }).catch(function (e) { root.classList.remove('live', 'warming'); $('#make').hidden = $('#yours').hidden = $('#press').hidden = true; $$('.pick').forEach(function (f) { f.hidden = true; }); loaded(); console.warn('3D view unavailable', e); });
   }
   function soon() { if (window.requestIdleCallback) requestIdleCallback(start3d, { timeout: 900 }); else setTimeout(start3d, 150); }
   if (document.readyState === 'complete') soon(); else addEventListener('load', soon);
