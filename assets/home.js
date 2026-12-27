@@ -42,12 +42,48 @@
   if (matchMedia('(min-width: 900px)').matches) $$('.inc').forEach(function (d) { d.open = true; });
   $$('[data-select]').forEach(function (b) { b.addEventListener('click', function () { $$('.lead-form input[name="lookingFor"]').forEach(function (r) { r.checked = r.value === b.dataset.select; }); }); });
 
+  /* ---------- one customer's path: the screen follows the line being read, or the one under the mouse ---------- */
+  var stepsOf = $$('.serv li'); function showStep(li) { stepsOf.forEach(function (x) { x.classList.toggle('on', x === li); }); }
+  var reading = new IntersectionObserver(function (e) { e.forEach(function (x) { if (x.isIntersecting) showStep(x.target); }); }, { rootMargin: '-48% 0px -50%' });
+  stepsOf.forEach(function (li) { reading.observe(li); li.addEventListener('mouseenter', function () { showStep(li); }); li.addEventListener('focusin', function () { showStep(li); }); });
+
+  /* ---------- banner: drifts by itself, runs with the scroll ---------- */
+  (function () {
+    var band = $('#slogan'), line = $('p', band), x = 0, v = 0, on = false, last = 0, lastY = scrollY; if (calm) return;
+    addEventListener('scroll', function () { v += (scrollY - lastY) * .5; lastY = scrollY; }, { passive: true });
+    function run(t) { if (!on) return; var dt = Math.min(.05, (t - last) / 1000 || 0), w = line.scrollWidth / 4; last = t; v *= Math.exp(-dt * 5); v = Math.max(-60, Math.min(60, v)); x = (x + dt * 60 + v * dt * 14) % w; if (x < 0) x += w; line.style.transform = 'translate3d(' + -x + 'px,0,0) skewX(' + (-v * .22).toFixed(2) + 'deg)'; requestAnimationFrame(run); }
+    new IntersectionObserver(function (e) { var now = e[e.length - 1].isIntersecting; if (now && !on) { on = true; last = performance.now(); v = 0; lastY = scrollY; requestAnimationFrame(run); } on = now; }).observe(band);
+  })();
+
+  /* ---------- which one: one answer is always open where they sit side by side ---------- */
+  $$('.talk summary').forEach(function (s) { s.addEventListener('click', function (e) { if (s.parentNode.open && matchMedia('(min-width: 900px)').matches) e.preventDefault(); }); });
+
+  /* ---------- prices: the slider finds the plan, the dark card slides to it, the price rolls. No scripts: plain cards ---------- */
+  var plans = $('#plans'), cards = $$('.pack', plans), pages = $('#pages'), CAP = [7, 15, 25], SUM = ['19999', '34999', '59999'], DAYS = ['7-10', '10-15', '15-25'], reels = $$('#reel s'), chosen = -1;
+  function choose(i, n) {
+    if (n) pages.value = n; else if (+pages.value > CAP[i] || +pages.value <= (CAP[i - 1] || 0)) pages.value = CAP[i];
+    $('#pagesOut').textContent = pages.value; pages.style.setProperty('--f', (pages.value - 1) / 24); if (i === chosen) return; chosen = i;
+    cards.forEach(function (c, k) { c.classList.toggle('on', k === i); }); plans.style.setProperty('--i', i); var name = $('h4', cards[i]).textContent; $('#foundName').textContent = name; $('#foundDays').textContent = DAYS[i] + ' working days'; pages.setAttribute('aria-valuetext', pages.value + ' pages, ' + name);
+    reels.forEach(function (s, k) { s.style.transform = 'translateY(' + -SUM[i][k] * 10 + '%)'; s.style.transitionDelay = k * 45 + 'ms'; }); return true;
+  }
+  function planFor(n) { return n <= 7 ? 0 : n <= 15 ? 1 : 2; }
+  function sideways() { return plans.scrollWidth > plans.clientWidth + 4; }
+  $('#finder').hidden = false; plans.classList.add('moving'); choose(1, 10);
+  var steering = 0, asked = false; /* once someone sets the slider, only a click changes their answer, never a passing mouse */ pages.addEventListener('input', function () { asked = true; var i = planFor(+pages.value); pages.setAttribute('aria-valuetext', pages.value + ' pages, ' + $('h4', cards[i]).textContent); if (choose(i, +pages.value) && sideways()) { steering = Date.now(); plans.scrollTo({ left: cards[i].offsetLeft - plans.offsetLeft - 20, behavior: calm ? 'auto' : 'smooth' }); } });
+  pages.addEventListener('change', function () { $('#foundSay').textContent = pages.value + ' pages: ' + $('#foundName').textContent + ', ' + $('.price', cards[chosen]).textContent + ' plus GST'; });
+  cards.forEach(function (c, i) { c.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' && !asked && (e.movementX || e.movementY)) choose(i); }); c.addEventListener('click', function () { choose(i); }); c.addEventListener('focusin', function () { choose(i); }); });
+  plans.addEventListener('scroll', function () { if (!sideways() || Date.now() - steering < 900) return; var mid = plans.scrollLeft + plans.clientWidth / 2, best = 0; cards.forEach(function (c, i) { if (Math.abs(c.offsetLeft - plans.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(cards[best].offsetLeft - plans.offsetLeft + cards[best].offsetWidth / 2 - mid)) best = i; }); choose(best); }, { passive: true });
+  if (sideways()) plans.scrollLeft = cards[1].offsetLeft - plans.offsetLeft - 20;
+  var monthly = $('#monthly'), pair = $$('.pack', monthly); function month(i) { pair.forEach(function (c, k) { c.classList.toggle('on', k === i); }); monthly.style.setProperty('--i', i); } monthly.classList.add('moving'); month(1);
+  pair.forEach(function (c, i) { c.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) month(i); }); c.addEventListener('focusin', function () { month(i); }); });
+  $$('a[href="#launch"], a[href="#professional"]').forEach(function (a) { a.addEventListener('click', function () { choose(a.hash === '#launch' ? 0 : 1); }); });
+
   /* ---------- the visitor's own name in chrome, kept in this browser tab only ---------- */
   var mk = $('#mkName'), mine = '', touched = false, film = null;
   try { mine = String(sessionStorage.getItem('jasunn_name') || '').slice(0, 28); touched = !!mine; } catch (e) {}
   function label() { return mine.trim() || 'JASUNN'; }
   function showMine() {
-    var n = mine.trim(); $('#yoursName').textContent = n || 'Your business';
+    var n = mine.trim(); $$('.nm').forEach(function (e) { e.textContent = n || 'Your Business'; }); $('#yoursName').textContent = n || 'Your business';
     $('#yoursGo').href = 'https://wa.me/918556991550?text=' + encodeURIComponent('Hi Harshdeep, I saw ' + (n || 'my business name') + ' in 3D on your homepage and would like a website like that.');
     var f = $('#home-business'); if (f && (!f.value || f.value === f.dataset.mine)) { f.value = n; f.dataset.mine = n; }
     if (touched) try { sessionStorage.setItem('jasunn_name', mine); } catch (e) {}
@@ -203,13 +239,13 @@
       /* 3D makes the story longer: keep whatever the visitor is looking at where it is */
       var seen = scrollY > 40 ? $$('main > *').filter(function (e) { return !e.hidden && e.getBoundingClientRect().bottom > 90; })[0] : null, wasTop = seen && seen.getBoundingClientRect().top;
       function keep() { var aim = arriving && location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (aim) return aim.scrollIntoView({ behavior: 'instant' }); if (!seen || seen === machine) return; root.style.overflowAnchor = 'none'; var d = seen.getBoundingClientRect().top - wasTop; if (Math.abs(d) > 1) scrollBy({ top: d, behavior: 'instant' }); }
-      root.classList.add('live', 'warming'); $('#make').hidden = false; $('#yours').hidden = false; $('#press').hidden = false; $$('.pick').forEach(function (f) { f.hidden = false; }); keep();
+      root.classList.add('live', 'warming'); $('#make').hidden = false; $('#yours').hidden = false; $('#seal').hidden = false; $$('.pick, .ask').forEach(function (f) { f.hidden = false; }); keep();
       return m.start({ view: view, story: beats, words: $$('.words', machine), name: label(), calm: calm, wait: opened ? null : function () { return !opened; } }).then(function (api) {
         film = window.__film = api; root.classList.remove('warming'); loaded(); keep(); requestAnimationFrame(function () { root.style.overflowAnchor = ''; }); [120, 500].forEach(function (t) { setTimeout(function () { if (arriving && location.hash.length > 1) keep(); root.style.overflowAnchor = ''; }, t); }); dispatchEvent(new Event('resize'));
         if (touched) api.name(label());
         /* until someone types, show once that the name can change */
         var says = ['YOUR NAME', 'JASUNN'], lap = 0, tick = calm ? 0 : setInterval(function () { if (touched || lap >= 4) { clearInterval(tick); return; } if (!document.hidden && scrollY < innerHeight * .3) api.name(says[lap++ % 2]); }, 4200);
-        $$('.pick').forEach(function (f) { f.addEventListener('change', function (e) { api.variant(+f.dataset.item, +e.target.value); }); });
+        $$('.pick').forEach(function (f) { f.addEventListener('change', function (e) { api.variant(+f.dataset.item, +e.target.value); var m = $('[data-ask="' + f.dataset.item + '"]'); $('b', m).textContent = e.target.nextElementSibling.textContent; m.classList.remove('in2'); void m.offsetWidth; m.classList.add('in2'); }); });
         /* a finger or mouse dents the cloth; dragging sideways turns the piece */
         beats.concat($('#stage')).forEach(function (el) {
           var id = null, x = 0; el.addEventListener('pointerdown', function (e) { api.touch(e.clientX, e.clientY, 1.2); if (e.target.closest('a,button,input,label')) return; id = e.pointerId; x = e.clientX; api.grab(true); });
@@ -218,11 +254,11 @@
         });
         /* one canvas, two places: it moves to the closing section when that comes near */
         new IntersectionObserver(function (e) { api.mount(e[e.length - 1].isIntersecting ? $('#stage') : view, e[e.length - 1].isIntersecting); }, { rootMargin: '10% 0px' }).observe($('#yours'));
-        var press = $('#press'); new IntersectionObserver(function (e, o) { if (!e[e.length - 1].isIntersecting) return; o.disconnect(); try { window.__seal = m.startSeal({ view: $('#seal'), calm: calm }); $('#seal').addEventListener('lost', function () { press.hidden = true; }); } catch (x) { press.hidden = true; } }, { rootMargin: '60% 0px' }).observe(press);
-        view.addEventListener('lost', function () { root.classList.remove('live'); film = null; $('#make').hidden = $('#yours').hidden = true; $$('.pick').forEach(function (f) { f.hidden = true; }); });
+        var press = $('#press'); new IntersectionObserver(function (e, o) { if (!e[e.length - 1].isIntersecting) return; o.disconnect(); try { window.__seal = m.startSeal({ view: $('#seal'), calm: calm }); $('#seal').addEventListener('lost', function () { $('#seal').hidden = true; }); } catch (x) { $('#seal').hidden = true; } }, { rootMargin: '60% 0px' }).observe(press);
+        view.addEventListener('lost', function () { root.classList.remove('live'); film = null; $('#make').hidden = $('#yours').hidden = true; $$('.pick, .ask').forEach(function (f) { f.hidden = true; }); });
         if (!calm && matchMedia('(pointer: fine)').matches) addEventListener('pointermove', function (e) { api.look(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
       });
-    }).catch(function (e) { root.classList.remove('live', 'warming'); $('#make').hidden = $('#yours').hidden = $('#press').hidden = true; $$('.pick').forEach(function (f) { f.hidden = true; }); loaded(); console.warn('3D view unavailable', e); });
+    }).catch(function (e) { root.classList.remove('live', 'warming'); $('#make').hidden = $('#yours').hidden = $('#seal').hidden = true; $$('.pick, .ask').forEach(function (f) { f.hidden = true; }); loaded(); console.warn('3D view unavailable', e); });
   }
   function soon() { if (window.requestIdleCallback) requestIdleCallback(start3d, { timeout: 900 }); else setTimeout(start3d, 150); }
   if (document.readyState === 'complete') soon(); else addEventListener('load', soon);
